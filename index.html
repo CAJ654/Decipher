@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DECIPHER — Code Analysis</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="matrix-rain"></canvas>
+
+  <div class="container">
+    <header>
+      <div class="logo">
+        <span class="logo-bracket">[</span>
+        <span class="logo-text">DECIPHER</span>
+        <span class="logo-bracket">]</span>
+      </div>
+      <p class="tagline">// code analysis engine · powered by CodeBERT</p>
+      <div class="model-status" id="model-status">
+        <span class="status-dot loading" id="status-dot"></span>
+        <span id="status-text">Initializing CodeBERT...</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="input-section">
+        <div class="input-header">
+          <span>// INPUT.CODE</span>
+          <div class="input-actions">
+            <span class="hint">Ctrl+Enter to analyze</span>
+            <button id="clear-btn">CLEAR</button>
+          </div>
+        </div>
+        <textarea
+          id="code-input"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="// paste your code here...
+// supports Python, JavaScript, TypeScript, Java, C/C++, Rust, Go, PHP, Ruby, Swift, SQL, HTML, CSS, Bash and more..."
+        ></textarea>
+        <button id="analyze-btn" class="analyze-btn">
+          <span class="btn-text">ANALYZE CODE</span>
+          <span class="btn-arrow">⟶</span>
+        </button>
+      </section>
+
+      <section class="scanning" id="scanning" aria-hidden="true">
+        <div class="scan-beam"></div>
+        <p class="scan-label">// DECIPHERING<span class="cursor">_</span></p>
+      </section>
+
+      <section class="results" id="results" aria-live="polite">
+        <div class="result-grid">
+
+          <div class="result-card" id="card-lang">
+            <div class="card-label">LANGUAGE DETECTED</div>
+            <div class="card-primary" id="lang-value">—</div>
+            <div class="alt-langs" id="lang-alts"></div>
+            <div class="confidence-row">
+              <div class="bar-track"><div class="bar-fill" id="conf-fill"></div></div>
+              <span id="conf-text">—</span>
+            </div>
+          </div>
+
+          <div class="result-card" id="card-complexity">
+            <div class="card-label">COMPLEXITY</div>
+            <div class="card-primary" id="cx-value">—</div>
+            <div class="cx-row">
+              <span class="cx-sub" id="cx-score"></span>
+              <div class="bar-track"><div class="bar-fill cx-fill" id="cx-fill"></div></div>
+            </div>
+          </div>
+
+          <div class="result-card full" id="card-patterns">
+            <div class="card-label">DETECTED PATTERNS</div>
+            <div class="tag-cloud" id="tag-cloud"></div>
+          </div>
+
+          <div class="result-card full" id="card-breakdown">
+            <div class="card-label">CODE BREAKDOWN</div>
+            <div class="stat-grid" id="stat-grid"></div>
+          </div>
+
+          <div class="result-card full" id="card-bert">
+            <div class="card-label">CODEBERT SEMANTIC ANALYSIS</div>
+            <div class="bert-grid" id="bert-grid"></div>
+          </div>
+
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>// runs entirely in-browser &nbsp;·&nbsp; no server &nbsp;·&nbsp; no sign-up &nbsp;·&nbsp; your code never leaves your machine</p>
+    </footer>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
