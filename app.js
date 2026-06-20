@@ -1,33 +1,59 @@
 import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2';
 
 env.allowLocalModels = false;
-env.useBrowserCache = true;
+env.useBrowserCache  = true;
+// When the library is imported from CDN the ONNX WASM runtime can't resolve
+// its sibling .wasm files via relative paths. Point it at the CDN explicitly.
+env.backends.onnx.wasm.wasmPaths =
+  'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/';
 
 // ── CodeBERT loader ──────────────────────────────────────────────────────────
 let extractor = null;
+let modelLabel = 'CodeBERT';
+
+async function loadWithProgress(modelId, label, dot, text) {
+  return pipeline('feature-extraction', modelId, {
+    quantized: true,
+    progress_callback(p) {
+      if (p.status === 'initiate') {
+        text.textContent = `Fetching ${label}…`;
+      } else if (p.status === 'downloading') {
+        const pct = p.total ? Math.round((p.loaded / p.total) * 100) : '…';
+        text.textContent = `Downloading ${label}: ${pct}%`;
+      } else if (p.status === 'loading') {
+        text.textContent = `Loading ${label} weights…`;
+      }
+    }
+  });
+}
 
 async function initModel() {
   const dot  = document.getElementById('status-dot');
   const text = document.getElementById('status-text');
 
-  try {
-    extractor = await pipeline('feature-extraction', 'Xenova/codebert-base', {
-      progress_callback(p) {
-        if (p.status === 'downloading') {
-          const pct = p.total ? Math.round((p.loaded / p.total) * 100) : '…';
-          text.textContent = `Downloading CodeBERT: ${pct}%`;
-        } else if (p.status === 'loading') {
-          text.textContent = 'Loading model weights…';
-        }
-      }
-    });
-    text.textContent = 'CodeBERT ready';
-    dot.className = 'status-dot ready';
-  } catch (err) {
-    console.warn('[Decipher] CodeBERT unavailable:', err);
-    text.textContent = 'Heuristic mode (model unavailable)';
-    dot.className = 'status-dot warn';
+  const candidates = [
+    { id: 'Xenova/codebert-base',    label: 'CodeBERT' },
+    { id: 'Xenova/all-MiniLM-L6-v2', label: 'MiniLM' },
+  ];
+
+  for (const { id, label } of candidates) {
+    try {
+      extractor  = await loadWithProgress(id, label, dot, text);
+      modelLabel = label;
+      text.textContent = `${label} ready`;
+      dot.className = 'status-dot ready';
+      return;
+    } catch (err) {
+      const msg = err?.message ?? String(err);
+      console.error(`[Decipher] ${label} failed:`, err);
+      // Show the real error briefly so it's visible in the UI
+      text.textContent = `${label} failed — ${msg.slice(0, 80)}`;
+      await new Promise(r => setTimeout(r, 2500));
+    }
   }
+
+  text.textContent = 'Heuristic mode (WASM unavailable in this browser)';
+  dot.className = 'status-dot warn';
 }
 
 // ── Language detection ───────────────────────────────────────────────────────
@@ -308,11 +334,12 @@ function renderResults(lang, patterns, cx, breakdown, bert) {
       });
     }, 200);
   } else {
-    bertGrid.innerHTML = `<p class="bert-note">
-      // CodeBERT model is loading in the background.<br>
-      // Run the analysis again once the status indicator turns green<br>
-      // for full semantic embedding metrics.
-    </p>`;
+    const isLoading = document.getElementById('status-dot').classList.contains('loading');
+    bertGrid.innerHTML = `<p class="bert-note">${
+      isLoading
+        ? '// Model is still downloading — check the status indicator above.<br>// Re-run analysis once it turns green for full semantic metrics.'
+        : '// Semantic model unavailable in this browser session.<br>// All other analysis above is from the heuristic engine.'
+    }</p>`;
   }
 
   // Staggered card reveal
