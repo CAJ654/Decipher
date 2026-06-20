@@ -1,7 +1,11 @@
 import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2';
 
 env.allowLocalModels = false;
-env.useBrowserCache = true;
+env.useBrowserCache  = true;
+// When the library is imported from CDN the ONNX WASM runtime can't resolve
+// its sibling .wasm files via relative paths. Point it at the CDN explicitly.
+env.backends.onnx.wasm.wasmPaths =
+  'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/';
 
 // ── CodeBERT loader ──────────────────────────────────────────────────────────
 let extractor = null;
@@ -27,10 +31,9 @@ async function initModel() {
   const dot  = document.getElementById('status-dot');
   const text = document.getElementById('status-text');
 
-  // Try quantized CodeBERT first (~110 MB), then a tiny fallback
   const candidates = [
-    { id: 'Xenova/codebert-base',       label: 'CodeBERT' },
-    { id: 'Xenova/all-MiniLM-L6-v2',    label: 'MiniLM (fallback)' },
+    { id: 'Xenova/codebert-base',    label: 'CodeBERT' },
+    { id: 'Xenova/all-MiniLM-L6-v2', label: 'MiniLM' },
   ];
 
   for (const { id, label } of candidates) {
@@ -41,11 +44,15 @@ async function initModel() {
       dot.className = 'status-dot ready';
       return;
     } catch (err) {
-      console.warn(`[Decipher] ${label} failed, trying next…`, err);
+      const msg = err?.message ?? String(err);
+      console.error(`[Decipher] ${label} failed:`, err);
+      // Show the real error briefly so it's visible in the UI
+      text.textContent = `${label} failed — ${msg.slice(0, 80)}`;
+      await new Promise(r => setTimeout(r, 2500));
     }
   }
 
-  text.textContent = 'Heuristic mode (no model loaded)';
+  text.textContent = 'Heuristic mode (WASM unavailable in this browser)';
   dot.className = 'status-dot warn';
 }
 
