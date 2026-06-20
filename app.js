@@ -31,9 +31,11 @@ async function initModel() {
   const dot  = document.getElementById('status-dot');
   const text = document.getElementById('status-text');
 
+  // Xenova/codebert-base is gated on HuggingFace — unauthenticated browser
+  // fetches get a 401. Use fully-public sentence-transformer models instead.
   const candidates = [
-    { id: 'Xenova/codebert-base',    label: 'CodeBERT' },
-    { id: 'Xenova/all-MiniLM-L6-v2', label: 'MiniLM' },
+    { id: 'Xenova/all-MiniLM-L6-v2',         label: 'MiniLM-L6' },
+    { id: 'Xenova/distilbert-base-uncased',   label: 'DistilBERT' },
   ];
 
   for (const { id, label } of candidates) {
@@ -42,6 +44,8 @@ async function initModel() {
       modelLabel = label;
       text.textContent = `${label} ready`;
       dot.className = 'status-dot ready';
+      const lbl = document.getElementById('bert-model-label');
+      if (lbl) lbl.textContent = `· via ${label}`;
       return;
     } catch (err) {
       const msg = err?.message ?? String(err);
