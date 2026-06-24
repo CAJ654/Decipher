@@ -203,33 +203,77 @@ function getBreakdown(code) {
   };
 }
 
-// ── CodeBERT analysis ────────────────────────────────────────────────────────
-async function runCodeBERT(code) {
-  if (!extractor) return null;
-  try {
-    const snippet = code.slice(0, 500);
-    const out = await extractor(snippet, { pooling: 'mean', normalize: true });
-    const vec = Array.from(out.data);
-    const n   = vec.length;
-    const abs = vec.map(Math.abs);
+// ── Semantic metrics ─────────────────────────────────────────────────────────
+// Distance-from-hardware baseline per language (0 = bare metal, 100 = fully abstract)
+const ABSTRACTION_BASE = {
+  Python: 90, TypeScript: 80, JavaScript: 78, Ruby: 88, Kotlin: 82,
+  Swift: 80, Java: 75, Go: 65, PHP: 72, Rust: 60,
+  SQL: 95, HTML: 90, CSS: 85, YAML: 92, JSON: 90,
+  'C++': 45, C: 30, Bash: 55, 'x86 ASM': 1, 'x86-64 ASM': 1,
+  Terraform: 97, HCL: 97, Unknown: 65,
+};
 
-    const quarter = Math.floor(n / 4);
-    const slices  = [0, 1, 2, 3].map(i => {
-      const s = abs.slice(i * quarter, (i + 1) * quarter);
-      return s.reduce((a, b) => a + b, 0) / s.length;
-    });
-    const mx = Math.max(...slices);
+async function runCodeBERT(code, langResult, patterns, cx) {
+  const nonBlankLines = code.split('\n').filter(l => l.trim()).length || 1;
+  const ops           = (code.match(/[+\-*/%&|^~<>!=?:]+/g) || []).length;
+  const uniqueTokens  = new Set(code.match(/\w+/g) || []).size;
 
-    return {
-      'Semantic Density':      Math.round((slices[0] / mx) * 100),
-      'Structural Complexity': Math.round((slices[1] / mx) * 100),
-      'Abstraction Level':     Math.round((slices[2] / mx) * 100),
-      'Pattern Consistency':   Math.round((slices[3] / mx) * 100),
-    };
-  } catch (e) {
-    console.warn('[Decipher] CodeBERT inference error:', e);
-    return null;
+  // 1. Semantic Density — information packed per line
+  const rawDensity = (ops * 2 + uniqueTokens) / nonBlankLines;
+  const hDensity   = Math.min(95, Math.max(5, Math.round(rawDensity * 3)));
+
+  // 2. Structural Complexity — cognitive load from branching and nesting
+  const hStructural = Math.min(95, Math.max(2,
+    Math.round((cx.cyclomatic - 1) * 8 + cx.maxDepth * 7)
+  ));
+
+  // 3. Abstraction Level — distance from hardware, language-driven + pattern adjustments
+  const langName  = langResult?.language ?? 'Unknown';
+  let   hAbstract = ABSTRACTION_BASE[langName] ?? 65;
+  if (patterns.includes('Classes/OOP'))  hAbstract = Math.min(99, hAbstract + 3);
+  if (patterns.includes('Generics'))     hAbstract = Math.min(99, hAbstract + 3);
+  if (patterns.includes('Async/Await'))  hAbstract = Math.min(99, hAbstract + 2);
+  if (/\*\w|\bsizeof\b|\bmalloc\b|\bfree\b|\bptr\b/i.test(code)) hAbstract = Math.max(1, hAbstract - 10);
+  if (/\b(mov|push|pop|lea|call|ret|syscall|int\s+0x)\b/i.test(code)) hAbstract = Math.max(1, hAbstract - 20);
+  if (/[&^|]{2}|<<|>>/.test(code))      hAbstract = Math.max(1, hAbstract - 5);
+
+  // 4. Pattern Consistency — uniformity of style; fewer mixed paradigms = more consistent
+  const FUNCTIONAL = ['Arrow Functions', 'Closures', 'Callbacks', 'Recursion'];
+  const OOP_P      = ['Classes/OOP', 'Generics', 'Decorators'];
+  const IMPERATIVE = ['Loops', 'Conditionals'];
+  const hasParadigm = group => group.some(p => patterns.includes(p)) ? 1 : 0;
+  const paradigms  = hasParadigm(FUNCTIONAL) + hasParadigm(OOP_P) + hasParadigm(IMPERATIVE);
+  const hConsistency = Math.max(15, Math.min(97, 100 - patterns.length * 4 - paradigms * 8));
+
+  // Optionally blend with the ML embedding as a minor correction signal (±15%)
+  let embedding = null;
+  if (extractor) {
+    try {
+      const snippet = code.slice(0, 500);
+      const out     = await extractor(snippet, { pooling: 'mean', normalize: true });
+      const vec     = Array.from(out.data);
+      const abs     = vec.map(Math.abs);
+      const quarter = Math.floor(vec.length / 4);
+      const slices  = [0, 1, 2, 3].map(i => {
+        const s = abs.slice(i * quarter, (i + 1) * quarter);
+        return s.reduce((a, b) => a + b, 0) / s.length;
+      });
+      const mx = Math.max(...slices);
+      embedding = slices.map(s => Math.round((s / mx) * 100));
+    } catch (e) {
+      console.warn('[Decipher] embedding inference error:', e);
+    }
   }
+
+  const blend = (heuristic, embIdx) =>
+    embedding ? Math.round(heuristic * 0.85 + embedding[embIdx] * 0.15) : heuristic;
+
+  return {
+    'Semantic Density':      blend(hDensity,     0),
+    'Structural Complexity': blend(hStructural,  1),
+    'Abstraction Level':     blend(hAbstract,    2),
+    'Pattern Consistency':   blend(hConsistency, 3),
+  };
 }
 
 // ── Matrix rain ──────────────────────────────────────────────────────────────
@@ -366,13 +410,11 @@ async function analyze() {
   showScanning();
   await new Promise(r => setTimeout(r, 700)); // dramatic pause
 
-  const [lang, patterns, cx, breakdown, bert] = await Promise.all([
-    Promise.resolve(detectLanguage(code)),
-    Promise.resolve(detectPatterns(code)),
-    Promise.resolve(analyzeComplexity(code)),
-    Promise.resolve(getBreakdown(code)),
-    runCodeBERT(code),
-  ]);
+  const lang      = detectLanguage(code);
+  const patterns  = detectPatterns(code);
+  const cx        = analyzeComplexity(code);
+  const breakdown = getBreakdown(code);
+  const bert      = await runCodeBERT(code, lang, patterns, cx);
 
   hideScanning();
   renderResults(lang, patterns, cx, breakdown, bert);
