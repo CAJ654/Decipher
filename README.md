@@ -63,4 +63,11 @@ Push to `main` and the included workflow handles the rest.
 
 ---
 
+## Design Decisions
+
+Python is often thought of as the language of AI, and rightfully so, most models and libraries for AI and machine learning use Python, so why no python? 
+Well Github only allows for JavaScript, HTML, and CSS in GitHub pages, so I would have to transpile Python code to JavaScript using GitHub actions and transpiled code is typically less optimized.
+Why a heuristic?
+Well initially I wanted the AI to output the percent values for the four bars all on its own, however this led to highly innacurate outputs because it is a lighter model that wasn't necessarily fine tuned for this.
+
 <p align="center"><sub>// runs entirely in-browser &nbsp;·&nbsp; no server &nbsp;·&nbsp; no sign-up &nbsp;·&nbsp; no data leaves your machine</sub></p>
