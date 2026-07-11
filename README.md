@@ -5,6 +5,9 @@
 A browser-native code analysis tool powered by **CodeBERT** and **transformers.js**.  
 Drop in any snippet and Decipher tells you what it is, what it does, and how complex it is — entirely on your machine.
 
+![Screenshot 1](Screenshot1.png)
+![Screenshot 2](Screenshot2.png)
+
 ---
 
 ## What it does
